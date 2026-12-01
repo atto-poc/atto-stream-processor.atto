@@ -1,0 +1,63 @@
+// Four fixed ten-tick windows keep the fixture bounded and easy to inspect.
+define class WindowSums as
+  let mut Array<int> sums = [0, 0, 0, 0];
+  let int watermark = 0;
+
+  pub ingest(mut self WindowSums)(int tick, int amount): bool {
+    if tick < 0 || tick >= 40; do
+      return false;
+    fi
+    let int window = 0;
+    let int endTick = 10;
+    while tick >= endTick; do
+      window = window + 1;
+      endTick = endTick + 10;
+    done
+    if endTick <= self.watermark; do
+      return false;
+    fi
+    self.sums.set(window, self.sums.get(window) + amount);
+    return true;
+  }
+
+  pub fnc advance_watermark(int nextTick): bool {
+    if nextTick < self.watermark; do
+      return false;
+    fi
+    self.watermark = nextTick;
+    return true;
+  }
+
+  pub fnc closed(int window): bool {
+    return window >= 0 && window < self.sums.size && (window + 1) * 10 <= self.watermark;
+  }
+
+  pub fnc sum(int window): int {
+    return self.sums.get(window);
+  }
+end
+
+fnc exercise(): void {
+  let mut WindowSums windows = new WindowSums();
+  check(windows.ingest(18, 7), "later window arrives first");
+  check(windows.ingest(5, 4) && windows.ingest(2, 6), "accept out-of-order events in open window");
+  check(windows.ingest(10, 3), "boundary belongs to following window");
+  check(windows.advance_watermark(10), "close first window");
+  check(windows.closed(0) && !windows.closed(1), "watermark closes on exact boundary");
+  check(!windows.ingest(9, 100) && windows.sum(0) == 10, "late drop preserves closed sum");
+  check(windows.ingest(11, -2), "open window still accepts corrections");
+  check(!windows.advance_watermark(9), "reject watermark regression");
+  check(windows.advance_watermark(20) && windows.closed(1) && windows.sum(1) == 8, "finalize second sum");
+  check(!windows.ingest(40, 1) && !windows.ingest(-1, 1), "reject unsupported timestamps");
+}
+
+fnc check(bool condition, String scenario): void {
+  if !condition; do
+    rt fail(scenario);
+  fi
+}
+
+pub fnc main(): void {
+  exercise();
+  stdio.stdout.println("PASS stream-processor");
+}
